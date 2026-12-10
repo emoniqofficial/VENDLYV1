@@ -1,0 +1,6 @@
+{
+  "name": "VENDLY",
+  "description": "Point of Sale checkout terminal for fast item ringing, split payments, receipt printing, refunds, and shift reconciliation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

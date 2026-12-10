@@ -1,0 +1,351 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(storeId) {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.uid == storeId;
+    }
+
+    function storeExists(storeId) {
+      return exists(/databases/$(database)/documents/stores/$(storeId));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidStoreProfile(data, storeId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == storeId &&
+        data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 80 &&
+        data.registerName is string && data.registerName.size() >= 1 && data.registerName.size() <= 40 &&
+        data.taxRate is number && data.taxRate >= 0 && data.taxRate <= 0.5 &&
+        data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 5 &&
+        data.receiptHeader is string && data.receiptHeader.size() <= 120 &&
+        data.receiptFooter is string && data.receiptFooter.size() <= 160 &&
+        data.autoPrintReceipt is bool &&
+        data.printerPaperWidth is string && data.printerPaperWidth in ['80mm', '58mm'] &&
+        data.seeded is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaffMember(data, storeId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == storeId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.badgeCode is string && data.badgeCode.size() >= 1 && data.badgeCode.size() <= 20 &&
+        data.pin is string && data.pin.size() >= 4 && data.pin.size() <= 6 && data.pin.matches('^[0-9]{4,6}$') &&
+        data.role is string && data.role in ['cashier', 'manager'] &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCatalogItem(data, storeId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == storeId &&
+        data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 32 &&
+        data.barcode is string && data.barcode.size() >= 1 && data.barcode.size() <= 40 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.description is string && data.description.size() <= 200 &&
+        data.price is number && data.price >= 0 && data.price <= 100000 &&
+        data.stock is number && data.stock >= 0 && data.stock <= 1000000 &&
+        data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+        data.imageKey is string && data.imageKey.size() <= 120 &&
+        data.favorite is bool &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRegisterShift(data, storeId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == storeId &&
+        data.registerId is string && data.registerId.size() >= 1 && data.registerId.size() <= 32 &&
+        data.cashierId is string && data.cashierId.size() >= 1 && data.cashierId.size() <= 64 &&
+        data.cashierName is string && data.cashierName.size() >= 1 && data.cashierName.size() <= 60 &&
+        data.status is string && data.status in ['open', 'closed'] &&
+        data.openingCash is number && data.openingCash >= 0 && data.openingCash <= 1000000 &&
+        data.expectedCash is number && data.expectedCash >= 0 && data.expectedCash <= 10000000 &&
+        data.countedCash is number && data.countedCash >= 0 && data.countedCash <= 10000000 &&
+        data.cashSalesTotal is number && data.cashSalesTotal >= 0 && data.cashSalesTotal <= 10000000 &&
+        data.cardSalesTotal is number && data.cardSalesTotal >= 0 && data.cardSalesTotal <= 10000000 &&
+        data.ewalletSalesTotal is number && data.ewalletSalesTotal >= 0 && data.ewalletSalesTotal <= 10000000 &&
+        data.refundsTotal is number && data.refundsTotal >= 0 && data.refundsTotal <= 10000000 &&
+        data.voidCount is number && data.voidCount >= 0 && data.voidCount <= 100000 &&
+        data.refundCount is number && data.refundCount >= 0 && data.refundCount <= 100000 &&
+        data.orderCount is number && data.orderCount >= 0 && data.orderCount <= 100000 &&
+        data.closeNotes is string && data.closeNotes.size() <= 300 &&
+        data.openedAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('closedAt' in data) || data.closedAt is timestamp);
+    }
+
+    function isValidOrderRecord(data, storeId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == storeId &&
+        data.shiftId is string && isValidId(data.shiftId) &&
+        data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 32 &&
+        data.cashierId is string && data.cashierId.size() >= 1 && data.cashierId.size() <= 64 &&
+        data.cashierName is string && data.cashierName.size() >= 1 && data.cashierName.size() <= 60 &&
+        data.fulfillmentType is string && data.fulfillmentType in ['dine_in', 'pick_up', 'delivery'] &&
+        data.status is string && data.status in ['completed', 'partially_refunded', 'refunded', 'voided'] &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map &&
+        data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 10000000 &&
+        data.discountType is string && data.discountType in ['amount', 'percent'] &&
+        data.discountValue is number && data.discountValue >= 0 && data.discountValue <= 1000000 &&
+        data.discountAmount is number && data.discountAmount >= 0 && data.discountAmount <= 10000000 &&
+        data.taxRate is number && data.taxRate >= 0 && data.taxRate <= 0.5 &&
+        data.taxAmount is number && data.taxAmount >= 0 && data.taxAmount <= 10000000 &&
+        data.total is number && data.total >= 0 && data.total <= 10000000 &&
+        data.refundedAmount is number && data.refundedAmount >= 0 && data.refundedAmount <= data.total &&
+        data.payments is list && data.payments.size() >= 1 && data.payments.size() <= 4 && data.payments[0] is map &&
+        data.orderNote is string && data.orderNote.size() <= 240 &&
+        data.customerEmail is string && data.customerEmail.size() <= 120 &&
+        data.refundReason is string && data.refundReason.size() <= 240 &&
+        data.approvedBy is string && data.approvedBy.size() <= 60 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Stores Root ---
+    match /stores/{storeId} {
+      allow get: if isVerifiedOwner(storeId) && isValidId(storeId);
+      allow list: if isVerifiedOwner(storeId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(storeId) &&
+        isValidId(storeId) &&
+        isValidStoreProfile(incoming(), storeId) &&
+        incoming().keys().hasAll([
+          'ownerId', 'storeName', 'registerName', 'taxRate', 'currencySymbol',
+          'receiptHeader', 'receiptFooter', 'autoPrintReceipt', 'printerPaperWidth',
+          'seeded', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'ownerId', 'storeName', 'registerName', 'taxRate', 'currencySymbol',
+          'receiptHeader', 'receiptFooter', 'autoPrintReceipt', 'printerPaperWidth',
+          'seeded', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(storeId) &&
+        isValidId(storeId) &&
+        isValidStoreProfile(incoming(), storeId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'storeName', 'registerName', 'taxRate', 'currencySymbol',
+            'receiptHeader', 'receiptFooter', 'autoPrintReceipt', 'printerPaperWidth', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // --- Staff Subcollection ---
+      match /staff/{staffId} {
+        allow get: if isVerifiedOwner(storeId) && isValidId(storeId) && isValidId(staffId);
+        allow list: if isVerifiedOwner(storeId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(storeId) &&
+          isValidId(storeId) && isValidId(staffId) &&
+          isValidStaffMember(incoming(), storeId) &&
+          incoming().keys().hasAll(['ownerId', 'name', 'badgeCode', 'pin', 'role', 'active', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'name', 'badgeCode', 'pin', 'role', 'active', 'createdAt', 'updatedAt']) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          storeExists(storeId);
+        allow update: if isVerifiedOwner(storeId) &&
+          isValidId(storeId) && isValidId(staffId) &&
+          isValidStaffMember(incoming(), storeId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'badgeCode', 'pin', 'role', 'active', 'updatedAt']) &&
+          storeExists(storeId);
+        allow delete: if isVerifiedOwner(storeId) && isValidId(storeId) && isValidId(staffId);
+      }
+
+      // --- Catalog Subcollection ---
+      match /catalog/{itemId} {
+        allow get: if isVerifiedOwner(storeId) && isValidId(storeId) && isValidId(itemId);
+        allow list: if isVerifiedOwner(storeId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(storeId) &&
+          isValidId(storeId) && isValidId(itemId) &&
+          isValidCatalogItem(incoming(), storeId) &&
+          incoming().keys().hasAll([
+            'ownerId', 'sku', 'barcode', 'name', 'category', 'description',
+            'price', 'stock', 'rating', 'imageKey', 'favorite', 'active', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'ownerId', 'sku', 'barcode', 'name', 'category', 'description',
+            'price', 'stock', 'rating', 'imageKey', 'favorite', 'active', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          storeExists(storeId);
+        allow update: if isVerifiedOwner(storeId) &&
+          isValidId(storeId) && isValidId(itemId) &&
+          isValidCatalogItem(incoming(), storeId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['favorite', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'sku', 'barcode', 'name', 'category', 'description', 'price', 'stock', 'rating', 'imageKey', 'favorite', 'active', 'updatedAt'
+            ])
+          ) &&
+          storeExists(storeId);
+        allow delete: if isVerifiedOwner(storeId) && isValidId(storeId) && isValidId(itemId);
+      }
+
+      // --- Shifts Subcollection ---
+      match /shifts/{shiftId} {
+        allow get: if isVerifiedOwner(storeId) && isValidId(storeId) && isValidId(shiftId);
+        allow list: if isVerifiedOwner(storeId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(storeId) &&
+          isValidId(storeId) && isValidId(shiftId) &&
+          isValidRegisterShift(incoming(), storeId) &&
+          incoming().status == 'open' &&
+          incoming().keys().hasAll([
+            'ownerId', 'registerId', 'cashierId', 'cashierName', 'status',
+            'openingCash', 'expectedCash', 'countedCash',
+            'cashSalesTotal', 'cardSalesTotal', 'ewalletSalesTotal',
+            'refundsTotal', 'voidCount', 'refundCount', 'orderCount',
+            'closeNotes', 'openedAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'ownerId', 'registerId', 'cashierId', 'cashierName', 'status',
+            'openingCash', 'expectedCash', 'countedCash',
+            'cashSalesTotal', 'cardSalesTotal', 'ewalletSalesTotal',
+            'refundsTotal', 'voidCount', 'refundCount', 'orderCount',
+            'closeNotes', 'openedAt', 'updatedAt'
+          ]) &&
+          incoming().openedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          storeExists(storeId);
+        allow update: if isVerifiedOwner(storeId) &&
+          isValidId(storeId) && isValidId(shiftId) &&
+          isValidRegisterShift(incoming(), storeId) &&
+          existing().status == 'open' &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().openedAt == existing().openedAt &&
+          incoming().registerId == existing().registerId &&
+          incoming().openingCash == existing().openingCash &&
+          incoming().updatedAt == request.time &&
+          (
+            // Action 1: Record sale / refund / void totals while open
+            (
+              incoming().status == 'open' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'expectedCash', 'cashSalesTotal', 'cardSalesTotal', 'ewalletSalesTotal',
+                'refundsTotal', 'voidCount', 'refundCount', 'orderCount', 'updatedAt'
+              ])
+            ) ||
+            // Action 2: Switch active cashier on open shift
+            (
+              incoming().status == 'open' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['cashierId', 'cashierName', 'updatedAt'])
+            ) ||
+            // Action 3: Close shift with final counted cash
+            (
+              incoming().status == 'closed' &&
+              'closedAt' in incoming() &&
+              incoming().closedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'countedCash', 'closeNotes', 'closedAt', 'updatedAt'
+              ])
+            )
+          ) &&
+          storeExists(storeId);
+        allow delete: if false;
+      }
+
+      // --- Orders Subcollection ---
+      match /orders/{orderId} {
+        allow get: if isVerifiedOwner(storeId) && isValidId(storeId) && isValidId(orderId);
+        allow list: if isVerifiedOwner(storeId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(storeId) &&
+          isValidId(storeId) && isValidId(orderId) &&
+          isValidOrderRecord(incoming(), storeId) &&
+          incoming().status == 'completed' &&
+          incoming().refundedAmount == 0 &&
+          incoming().keys().hasAll([
+            'ownerId', 'shiftId', 'orderNumber', 'cashierId', 'cashierName',
+            'fulfillmentType', 'status', 'items', 'subtotal',
+            'discountType', 'discountValue', 'discountAmount',
+            'taxRate', 'taxAmount', 'total', 'refundedAmount',
+            'payments', 'orderNote', 'customerEmail', 'refundReason', 'approvedBy',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'ownerId', 'shiftId', 'orderNumber', 'cashierId', 'cashierName',
+            'fulfillmentType', 'status', 'items', 'subtotal',
+            'discountType', 'discountValue', 'discountAmount',
+            'taxRate', 'taxAmount', 'total', 'refundedAmount',
+            'payments', 'orderNote', 'customerEmail', 'refundReason', 'approvedBy',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          storeExists(storeId) &&
+          exists(/databases/$(database)/documents/stores/$(storeId)/shifts/$(incoming().shiftId));
+        allow update: if isVerifiedOwner(storeId) &&
+          isValidId(storeId) && isValidId(orderId) &&
+          isValidOrderRecord(incoming(), storeId) &&
+          existing().status in ['completed', 'partially_refunded'] &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().shiftId == existing().shiftId &&
+          incoming().orderNumber == existing().orderNumber &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            // Action 1: Update receipt email
+            (
+              incoming().status == existing().status &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['customerEmail', 'updatedAt'])
+            ) ||
+            // Action 2: Process partial or full refund / void
+            (
+              incoming().status in ['partially_refunded', 'refunded', 'voided'] &&
+              incoming().refundedAmount >= existing().refundedAmount &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'refundedAmount', 'refundReason', 'approvedBy', 'updatedAt'
+              ])
+            )
+          ) &&
+          storeExists(storeId);
+        allow delete: if false;
+      }
+    }
+  }
+}

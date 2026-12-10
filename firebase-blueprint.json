@@ -1,0 +1,213 @@
+{
+  "entities": {
+    "StoreProfile": {
+      "title": "StoreProfile",
+      "description": "POS store settings, tax configuration, and receipt printer preferences owned by an authenticated account.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "storeName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "registerName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "taxRate": { "type": "number" },
+        "currencySymbol": { "type": "string", "minLength": 1, "maxLength": 5 },
+        "receiptHeader": { "type": "string", "maxLength": 120 },
+        "receiptFooter": { "type": "string", "maxLength": 160 },
+        "autoPrintReceipt": { "type": "boolean" },
+        "printerPaperWidth": { "type": "string", "enum": ["80mm", "58mm"] },
+        "seeded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "storeName",
+        "registerName",
+        "taxRate",
+        "currencySymbol",
+        "receiptHeader",
+        "receiptFooter",
+        "autoPrintReceipt",
+        "printerPaperWidth",
+        "seeded",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Cashier or manager profile with PIN and badge code for quick terminal sign-in and refund overrides.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "badgeCode": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "pin": { "type": "string", "minLength": 4, "maxLength": 6, "pattern": "^[0-9]{4,6}$" },
+        "role": { "type": "string", "enum": ["cashier", "manager"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "badgeCode", "pin", "role", "active", "createdAt", "updatedAt"]
+    },
+    "CatalogItem": {
+      "title": "CatalogItem",
+      "description": "Menu or retail SKU item displayed in the VENDLY register grid.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "barcode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 200 },
+        "price": { "type": "number" },
+        "stock": { "type": "number" },
+        "rating": { "type": "number" },
+        "imageKey": { "type": "string", "maxLength": 120 },
+        "favorite": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "sku",
+        "barcode",
+        "name",
+        "category",
+        "description",
+        "price",
+        "stock",
+        "rating",
+        "imageKey",
+        "favorite",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RegisterShift": {
+      "title": "RegisterShift",
+      "description": "Cashier drawer session tracking opening float, payment totals, refunds, voids, and closeout reconciliation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "registerId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "cashierId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "cashierName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "openingCash": { "type": "number" },
+        "expectedCash": { "type": "number" },
+        "countedCash": { "type": "number" },
+        "cashSalesTotal": { "type": "number" },
+        "cardSalesTotal": { "type": "number" },
+        "ewalletSalesTotal": { "type": "number" },
+        "refundsTotal": { "type": "number" },
+        "voidCount": { "type": "number" },
+        "refundCount": { "type": "number" },
+        "orderCount": { "type": "number" },
+        "closeNotes": { "type": "string", "maxLength": 300 },
+        "openedAt": { "type": "string", "format": "date-time" },
+        "closedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "registerId",
+        "cashierId",
+        "cashierName",
+        "status",
+        "openingCash",
+        "expectedCash",
+        "countedCash",
+        "cashSalesTotal",
+        "cardSalesTotal",
+        "ewalletSalesTotal",
+        "refundsTotal",
+        "voidCount",
+        "refundCount",
+        "orderCount",
+        "closeNotes",
+        "openedAt",
+        "updatedAt"
+      ]
+    },
+    "OrderRecord": {
+      "title": "OrderRecord",
+      "description": "Completed checkout order ticket, split/single payment records, and refund/void audit state.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "shiftId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "orderNumber": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "cashierId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "cashierName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "fulfillmentType": { "type": "string", "enum": ["dine_in", "pick_up", "delivery"] },
+        "status": { "type": "string", "enum": ["completed", "partially_refunded", "refunded", "voided"] },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discountType": { "type": "string", "enum": ["amount", "percent"] },
+        "discountValue": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "taxRate": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "total": { "type": "number" },
+        "refundedAmount": { "type": "number" },
+        "payments": { "type": "array" },
+        "orderNote": { "type": "string", "maxLength": 240 },
+        "customerEmail": { "type": "string", "maxLength": 120 },
+        "refundReason": { "type": "string", "maxLength": 240 },
+        "approvedBy": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "shiftId",
+        "orderNumber",
+        "cashierId",
+        "cashierName",
+        "fulfillmentType",
+        "status",
+        "items",
+        "subtotal",
+        "discountType",
+        "discountValue",
+        "discountAmount",
+        "taxRate",
+        "taxAmount",
+        "total",
+        "refundedAmount",
+        "payments",
+        "orderNote",
+        "customerEmail",
+        "refundReason",
+        "approvedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/StoreProfile" },
+      "description": "Root store document strictly keyed by authenticated owner UID."
+    },
+    "/stores/{storeId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Cashiers and managers authorized for PIN/badge terminal access."
+    },
+    "/stores/{storeId}/catalog/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogItem" },
+      "description": "Store product catalog items with prices, barcodes, and stock levels."
+    },
+    "/stores/{storeId}/shifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/RegisterShift" },
+      "description": "Register shifts tracking cash drawer counts and sales reconciliation."
+    },
+    "/stores/{storeId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderRecord" },
+      "description": "Completed POS orders, receipts, and refund/void audit records."
+    }
+  }
+}
