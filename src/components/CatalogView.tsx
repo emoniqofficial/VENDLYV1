@@ -1,17 +1,20 @@
 import { useState } from 'react';
-import { ImagePlus, Lock, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
+import { FolderPlus, ImagePlus, Lock, Pencil, Plus, Tag, Trash2, Upload, X } from 'lucide-react';
 import type { CatalogItem, StaffMember, StoreProfile } from '../types/pos';
 import { compressProductPhoto } from '../utils/imageUpload';
 import { formatCurrency } from '../utils/posMath';
-import { CATEGORIES, PRODUCT_IMAGES } from '../utils/seedData';
+import { PRODUCT_IMAGES } from '../utils/seedData';
 
 interface CatalogViewProps {
   store: StoreProfile;
   catalog: CatalogItem[];
+  categories: string[];
   staff: StaffMember[];
   activeStaff: StaffMember;
   managerUnlocked: boolean;
   onUnlockWithPin: (pin: string) => boolean;
+  onAddCategory: (name: string) => string;
+  onRemoveCategory: (name: string) => void;
   onSaveItem: (item: CatalogItem, isNew: boolean) => Promise<void>;
   onDeleteItem: (itemId: string) => Promise<void>;
 }
@@ -31,9 +34,12 @@ function resolveCatalogThumb(imageKey: string): string | null {
 export function CatalogView({
   store,
   catalog,
+  categories,
   activeStaff,
   managerUnlocked,
   onUnlockWithPin,
+  onAddCategory,
+  onRemoveCategory,
   onSaveItem,
   onDeleteItem,
 }: CatalogViewProps) {
@@ -48,6 +54,14 @@ export function CatalogView({
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Category manager state
+  const [newCategoryInput, setNewCategoryInput] = useState('');
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+
+  // Inline category creator inside item form
+  const [inlineCategoryOpen, setInlineCategoryOpen] = useState(false);
+  const [inlineCategoryName, setInlineCategoryName] = useState('');
+
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
     if (onUnlockWithPin(pinInput.trim())) {
@@ -58,16 +72,61 @@ export function CatalogView({
     }
   };
 
+  const handleCreateCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    setCategoryError(null);
+    const trimmed = newCategoryInput.trim();
+    if (!trimmed) {
+      setCategoryError('Enter a category name.');
+      return;
+    }
+    if (
+      trimmed.toLowerCase() === 'all' ||
+      trimmed.toLowerCase() === 'favorites' ||
+      trimmed.toLowerCase() === 'uncategorized'
+    ) {
+      setCategoryError('Choose a category name other than All, Favorites, or Uncategorized.');
+      return;
+    }
+    onAddCategory(trimmed);
+    setNewCategoryInput('');
+  };
+
+  const handleCreateInlineCategory = () => {
+    setFormError(null);
+    const trimmed = inlineCategoryName.trim();
+    if (!trimmed) {
+      setFormError('Enter a new category name before adding.');
+      return;
+    }
+    if (
+      trimmed.toLowerCase() === 'all' ||
+      trimmed.toLowerCase() === 'favorites' ||
+      trimmed.toLowerCase() === 'uncategorized'
+    ) {
+      setFormError('Choose a category name other than All, Favorites, or Uncategorized.');
+      return;
+    }
+    const created = onAddCategory(trimmed);
+    if (created && editingItem) {
+      setEditingItem({ ...editingItem, category: created });
+    }
+    setInlineCategoryName('');
+    setInlineCategoryOpen(false);
+  };
+
   const startCreate = () => {
     const nextIdx = catalog.length + 101;
     setFormError(null);
+    setInlineCategoryName('');
+    setInlineCategoryOpen(categories.length === 0);
     setEditingItem({
       id: `cat_${Date.now()}`,
       ownerId: store.ownerId,
       sku: `SKU-${nextIdx}`,
       barcode: `890100${nextIdx}`,
       name: '',
-      category: 'Pizza',
+      category: categories[0] || '',
       description: '',
       price: 12.0,
       stock: 999,
@@ -99,12 +158,17 @@ export function CatalogView({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingItem || !editingItem.name.trim()) return;
+    if (!editingItem.category.trim()) {
+      setFormError('Please select or add a category for this item.');
+      return;
+    }
     setFormError(null);
     setSaving(true);
     try {
       await onSaveItem(
         {
           ...editingItem,
+          category: editingItem.category.trim(),
           stock: editingItem.stock > 0 ? editingItem.stock : 999,
         },
         isNewItem,
@@ -135,7 +199,7 @@ export function CatalogView({
               Product Catalog &amp; Quick Menu
             </h1>
             <p className="text-xs text-[#6B7280]">
-              Manage menu items, prices, barcodes, and product photos (Manager Role Restricted).
+              Manage categories, menu items, prices, barcodes, and product photos (Manager Role Restricted).
             </p>
           </div>
           {canEdit && (
@@ -163,7 +227,7 @@ export function CatalogView({
                   Read-Only Cashier View
                 </p>
                 <p className="text-xs text-[#6B7280]">
-                  Enter a Manager PIN (Demo: 9999) to add, edit, or delete catalog items.
+                  Enter a Manager PIN (Demo: 9999) to add, edit, or delete catalog items and categories.
                 </p>
                 {pinError && <p className="text-xs text-red-600 mt-1">{pinError}</p>}
               </div>
@@ -188,6 +252,87 @@ export function CatalogView({
             </div>
           </form>
         )}
+
+        {/* Menu Categories Management */}
+        <section
+          aria-label="Menu Categories"
+          className="bg-white rounded-2xl border border-[#EEF2F0] p-5 space-y-3.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Tag className="w-4 h-4 text-[#138B67]" />
+              <h2 className="font-display text-sm font-bold text-[#111827]">
+                Menu Categories
+              </h2>
+              <span className="text-xs text-[#6B7280]">({categories.length})</span>
+            </div>
+
+            {canEdit && (
+              <form onSubmit={handleCreateCategory} className="w-full sm:w-auto flex items-center gap-2">
+                <label htmlFor="new-category-input" className="sr-only">
+                  New category name
+                </label>
+                <input
+                  id="new-category-input"
+                  type="text"
+                  maxLength={40}
+                  value={newCategoryInput}
+                  onChange={(e) => {
+                    setNewCategoryInput(e.target.value);
+                    setCategoryError(null);
+                  }}
+                  placeholder="Add category (e.g. Drinks)"
+                  className="flex-1 min-w-0 sm:w-52 px-3 py-1.5 rounded-xl border border-[#DDE5E2] text-xs focus:outline-none focus:border-[#138B67]"
+                />
+                <button
+                  type="submit"
+                  className="px-3.5 py-1.5 rounded-xl bg-[#138B67] hover:bg-[#0F7355] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <FolderPlus className="w-3.5 h-3.5" />
+                  <span>Add Category</span>
+                </button>
+              </form>
+            )}
+          </div>
+
+          {categoryError && (
+            <p role="alert" className="text-xs text-red-600">
+              {categoryError}
+            </p>
+          )}
+
+          {categories.length === 0 ? (
+            <p className="text-xs text-[#6B7280]">
+              No categories yet. Add a category above to organize items on the register.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {categories.map((cat) => {
+                const count = catalog.filter((i) => i.category === cat).length;
+                return (
+                  <div
+                    key={cat}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#E5EAE8] bg-[#F8FAF9] text-xs font-medium text-[#111827]"
+                  >
+                    <span>{cat}</span>
+                    <span className="text-[11px] font-mono text-[#6B7280] tabular-nums">{count}</span>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveCategory(cat)}
+                        aria-label={`Remove ${cat} category`}
+                        title="Remove category"
+                        className="text-[#6B7280] hover:text-red-600 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
         {/* Item Editor Drawer/Card */}
         {editingItem && canEdit && (
@@ -225,21 +370,70 @@ export function CatalogView({
               </div>
 
               <div>
-                <label htmlFor="cat-item-category" className="block text-xs font-medium text-[#374151] mb-1">
-                  Category
-                </label>
-                <select
-                  id="cat-item-category"
-                  value={editingItem.category}
-                  onChange={(e) => setEditingItem({ ...editingItem, category: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-[#DDE5E2] text-sm bg-white"
-                >
-                  {CATEGORIES.filter((c) => c !== 'All').map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center justify-between mb-1">
+                  <label htmlFor="cat-item-category" className="block text-xs font-medium text-[#374151]">
+                    Category
+                  </label>
+                  {categories.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInlineCategoryOpen((v) => !v);
+                        setInlineCategoryName('');
+                      }}
+                      className="text-[11px] font-semibold text-[#138B67] hover:underline cursor-pointer"
+                    >
+                      {inlineCategoryOpen ? 'Choose existing' : '+ Add Category'}
+                    </button>
+                  )}
+                </div>
+
+                {inlineCategoryOpen ? (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      id="cat-item-category"
+                      type="text"
+                      maxLength={40}
+                      value={inlineCategoryName}
+                      onChange={(e) => setInlineCategoryName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleCreateInlineCategory();
+                        }
+                      }}
+                      placeholder="New category name"
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-[#DDE5E2] text-sm focus:outline-none focus:border-[#138B67]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCreateInlineCategory}
+                      className="px-3 py-2 rounded-xl bg-[#138B67] text-white text-xs font-semibold shrink-0 cursor-pointer"
+                    >
+                      Add
+                    </button>
+                  </div>
+                ) : (
+                  <select
+                    id="cat-item-category"
+                    value={editingItem.category}
+                    onChange={(e) => setEditingItem({ ...editingItem, category: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDE5E2] text-sm bg-white"
+                  >
+                    {categories.length === 0 && <option value="">No categories yet</option>}
+                    {editingItem.category &&
+                      !categories.includes(editingItem.category) && (
+                        <option value={editingItem.category}>
+                          {editingItem.category === 'Uncategorized' ? 'Uncategorized' : editingItem.category}
+                        </option>
+                      )}
+                    {categories.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div>
@@ -424,7 +618,13 @@ export function CatalogView({
                       <td className="py-3 px-4 font-mono text-[#6B7280]">
                         {item.sku} · {item.barcode}
                       </td>
-                      <td className="py-3 px-4 text-[#374151]">{item.category}</td>
+                      <td className="py-3 px-4 text-[#374151]">
+                        {categories.includes(item.category) ? (
+                          item.category
+                        ) : (
+                          <span className="text-[#9CA3AF]">Uncategorized</span>
+                        )}
+                      </td>
                       <td className="py-3 px-4 text-right font-mono font-semibold text-[#138B67] tabular-nums">
                         {formatCurrency(item.price, sym)}
                       </td>
@@ -440,6 +640,8 @@ export function CatalogView({
                               type="button"
                               onClick={() => {
                                 setFormError(null);
+                                setInlineCategoryOpen(false);
+                                setInlineCategoryName('');
                                 setEditingItem(item);
                                 setIsNewItem(false);
                               }}

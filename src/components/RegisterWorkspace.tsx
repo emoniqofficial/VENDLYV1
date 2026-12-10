@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Heart,
+  ImagePlus,
   Minus,
   Plus,
   ScanBarcode,
@@ -28,13 +29,14 @@ import {
   findExactBarcodeOrSkuMatch,
   formatCurrency,
 } from '../utils/posMath';
-import { CATEGORIES, PRODUCT_IMAGES } from '../utils/seedData';
+import { PRODUCT_IMAGES } from '../utils/seedData';
 
 interface RegisterWorkspaceProps {
   store: StoreProfile;
   activeShift: RegisterShift;
   activeStaff: StaffMember;
   catalog: CatalogItem[];
+  categories: string[];
   ticketItems: TicketLineItem[];
   fulfillmentType: FulfillmentType;
   discountType: DiscountType;
@@ -60,6 +62,7 @@ export function RegisterWorkspace({
   activeShift,
   activeStaff,
   catalog,
+  categories: storeCategories,
   ticketItems,
   fulfillmentType,
   discountType,
@@ -90,15 +93,20 @@ export function RegisterWorkspace({
   const sym = store.currencySymbol || '$';
 
   const categories = useMemo(() => {
-    const dynamic = Array.from(new Set(catalog.filter((c) => c.active).map((c) => c.category)));
-    const ordered = [...CATEGORIES];
-    for (const cat of dynamic) {
-      if (!ordered.includes(cat as (typeof CATEGORIES)[number])) {
-        ordered.push(cat as (typeof CATEGORIES)[number]);
+    const ordered: string[] = ['All'];
+    for (const cat of storeCategories) {
+      if (cat && !ordered.includes(cat)) {
+        ordered.push(cat);
       }
     }
     return ordered;
-  }, [catalog]);
+  }, [storeCategories]);
+
+  useEffect(() => {
+    if (selectedCategory !== 'All' && selectedCategory !== 'Favorites' && !categories.includes(selectedCategory)) {
+      setSelectedCategory('All');
+    }
+  }, [categories, selectedCategory]);
 
   const filteredItems = useMemo(
     () => filterCatalogItems(catalog, selectedCategory, searchQuery),
@@ -132,7 +140,8 @@ export function RegisterWorkspace({
     year: 'numeric',
   });
 
-  const resolveImageSrc = (imageKey: string) => {
+  const resolveImageSrc = (imageKey: string): string | null => {
+    if (!imageKey) return null;
     if (
       imageKey.startsWith('data:image/') ||
       imageKey.startsWith('/') ||
@@ -140,7 +149,7 @@ export function RegisterWorkspace({
     ) {
       return imageKey;
     }
-    return PRODUCT_IMAGES[imageKey] || PRODUCT_IMAGES.pizza;
+    return PRODUCT_IMAGES[imageKey] || null;
   };
 
   const ticketPanelContent = (
@@ -313,17 +322,25 @@ export function RegisterWorkspace({
             </p>
           </div>
         ) : (
-          ticketItems.map((line) => (
+          ticketItems.map((line) => {
+            const lineImg = resolveImageSrc(line.imageKey);
+            return (
             <div
               key={line.itemId}
               className="flex items-center gap-3 p-2.5 rounded-xl border border-[#EEF2F0] bg-white"
             >
-              <img
-                src={resolveImageSrc(line.imageKey)}
-                alt={line.name}
-                referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-xl object-cover bg-[#F8FAF9] shrink-0"
-              />
+              <div className="w-12 h-12 rounded-xl bg-[#F3F6F5] shrink-0 overflow-hidden flex items-center justify-center">
+                {lineImg ? (
+                  <img
+                    src={lineImg}
+                    alt={line.name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <ImagePlus className="w-4 h-4 text-[#9CA3AF]" />
+                )}
+              </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-xs font-semibold text-[#111827] truncate">{line.name}</p>
@@ -365,7 +382,8 @@ export function RegisterWorkspace({
                 </div>
               </div>
             </div>
-          ))
+            );
+          })
         )}
       </div>
 
@@ -586,19 +604,28 @@ export function RegisterWorkspace({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filteredItems.map((item) => (
+              {filteredItems.map((item) => {
+                const cardImg = resolveImageSrc(item.imageKey);
+                return (
                 <article
                   key={item.id}
                   className="bg-white rounded-2xl border border-[#EEF2F0] p-4 flex flex-col justify-between hover:shadow-sm transition-shadow"
                 >
                   <div>
-                    <div className="relative rounded-xl bg-[#FBFDFC] overflow-hidden mb-3 aspect-[4/3] flex items-center justify-center">
-                      <img
-                        src={resolveImageSrc(item.imageKey)}
-                        alt={item.name}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
+                    <div className="relative rounded-xl bg-[#F3F6F5] overflow-hidden mb-3 aspect-[4/3] flex items-center justify-center">
+                      {cardImg ? (
+                        <img
+                          src={cardImg}
+                          alt={item.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-1.5 text-[#9CA3AF]">
+                          <ImagePlus className="w-7 h-7" />
+                          <span className="text-[11px] font-medium">No photo</span>
+                        </div>
+                      )}
                       <button
                         type="button"
                         onClick={() => onToggleFavorite(item)}
@@ -648,7 +675,8 @@ export function RegisterWorkspace({
                     </button>
                   </div>
                 </article>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

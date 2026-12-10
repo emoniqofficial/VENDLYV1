@@ -219,6 +219,115 @@ function VendlyTerminal() {
   const shifts = isDemoMode ? demoState.shifts : cloudShifts;
   const orders = isDemoMode ? demoState.orders : cloudOrders;
 
+  const storeCategoryKey = `vendly_categories_${store?.ownerId || 'demo_store'}`;
+  const removedCategoryKey = `vendly_removed_categories_${store?.ownerId || 'demo_store'}`;
+  const LEGACY_TEMPLATE_CATEGORIES = ['pizza', 'fast food', 'noodle', 'salad', 'soup', 'bowls'];
+
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
+  const [removedCategories, setRemovedCategories] = useState<string[]>(LEGACY_TEMPLATE_CATEGORIES);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storeCategoryKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setCustomCategories(parsed.filter((c): c is string => typeof c === 'string' && c.trim().length > 0));
+        } else {
+          setCustomCategories([]);
+        }
+      } else {
+        setCustomCategories([]);
+      }
+    } catch {
+      setCustomCategories([]);
+    }
+
+    try {
+      const rawRemoved = localStorage.getItem(removedCategoryKey);
+      if (rawRemoved) {
+        const parsedRemoved = JSON.parse(rawRemoved);
+        if (Array.isArray(parsedRemoved)) {
+          setRemovedCategories(
+            parsedRemoved
+              .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+              .map((c) => c.trim().toLowerCase()),
+          );
+          return;
+        }
+      }
+    } catch {
+      // fall back to removing legacy template categories
+    }
+    setRemovedCategories(LEGACY_TEMPLATE_CATEGORIES);
+  }, [storeCategoryKey, removedCategoryKey]);
+
+  const persistCustomCategories = (next: string[]) => {
+    setCustomCategories(next);
+    try {
+      localStorage.setItem(storeCategoryKey, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  const persistRemovedCategories = (next: string[]) => {
+    setRemovedCategories(next);
+    try {
+      localStorage.setItem(removedCategoryKey, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  const availableCategories = useMemo(() => {
+    const result: string[] = [];
+    const seen = new Set<string>();
+    const removedSet = new Set(removedCategories);
+    const addUnique = (raw: string, allowRemoved: boolean) => {
+      const clean = raw.trim().slice(0, 40);
+      const lower = clean.toLowerCase();
+      if (
+        !clean ||
+        lower === 'all' ||
+        lower === 'favorites' ||
+        lower === 'uncategorized' ||
+        seen.has(lower)
+      ) {
+        return;
+      }
+      if (!allowRemoved && removedSet.has(lower)) return;
+      seen.add(lower);
+      result.push(clean);
+    };
+    for (const c of customCategories) addUnique(c, true);
+    for (const item of catalog) addUnique(item.category, false);
+    return result;
+  }, [customCategories, removedCategories, catalog]);
+
+  const handleAddCategory = (rawName: string): string => {
+    const clean = rawName.trim().slice(0, 40);
+    if (!clean) return '';
+    const lower = clean.toLowerCase();
+    if (lower === 'all' || lower === 'favorites' || lower === 'uncategorized') return '';
+    if (removedCategories.includes(lower)) {
+      persistRemovedCategories(removedCategories.filter((c) => c !== lower));
+    }
+    const existing = availableCategories.find((c) => c.toLowerCase() === lower);
+    if (existing) return existing;
+    persistCustomCategories([...customCategories, clean]);
+    return clean;
+  };
+
+  const handleRemoveCategory = (name: string) => {
+    const lower = name.trim().toLowerCase();
+    if (!lower) return;
+    persistCustomCategories(customCategories.filter((c) => c.trim().toLowerCase() !== lower));
+    if (!removedCategories.includes(lower)) {
+      persistRemovedCategories([...removedCategories, lower]);
+    }
+  };
+
   const activeShift = useMemo(
     () => shifts.find((s) => s.status === 'open') || null,
     [shifts],
@@ -919,6 +1028,7 @@ function VendlyTerminal() {
               activeShift={activeShift}
               activeStaff={resolvedStaff}
               catalog={catalog}
+              categories={availableCategories}
               ticketItems={ticketItems}
               fulfillmentType={fulfillmentType}
               discountType={discountType}
@@ -970,10 +1080,13 @@ function VendlyTerminal() {
             <CatalogView
               store={store}
               catalog={catalog}
+              categories={availableCategories}
               staff={staff}
               activeStaff={resolvedStaff}
               managerUnlocked={managerUnlocked}
               onUnlockWithPin={handleUnlockWithPin}
+              onAddCategory={handleAddCategory}
+              onRemoveCategory={handleRemoveCategory}
               onSaveItem={handleSaveCatalogItem}
               onDeleteItem={handleDeleteCatalogItem}
             />

@@ -9,16 +9,6 @@ export const PRODUCT_IMAGES: Record<string, string> = {
   egg_bowl: '/src/assets/images/product_protein_egg_bowl_1796921915695.jpg',
 };
 
-export const CATEGORIES = [
-  'All',
-  'Pizza',
-  'Fast Food',
-  'Noodle',
-  'Salad',
-  'Soup',
-  'Bowls',
-] as const;
-
 export function createDefaultStoreProfile(ownerId: string): StoreProfile {
   return {
     id: ownerId,
@@ -74,7 +64,7 @@ export function createSeedCatalog(ownerId: string): CatalogItem[] {
       sku: 'SKU-101',
       barcode: '890100101',
       name: 'Onion Pizza',
-      category: 'Pizza',
+      category: 'Uncategorized',
       description: 'Caramelized onion, mozzarella, kalamata olives & fresh basil.',
       price: 24.0,
       stock: 34,
@@ -91,7 +81,7 @@ export function createSeedCatalog(ownerId: string): CatalogItem[] {
       sku: 'SKU-102',
       barcode: '890100102',
       name: 'Mix Veg Plate',
-      category: 'Fast Food',
+      category: 'Uncategorized',
       description: 'Wok-seared bell peppers, broccoli, snap peas & glazed tofu.',
       price: 18.5,
       stock: 28,
@@ -108,7 +98,7 @@ export function createSeedCatalog(ownerId: string): CatalogItem[] {
       sku: 'SKU-103',
       barcode: '890100103',
       name: 'Chicken Noodle Soup',
-      category: 'Noodle',
+      category: 'Uncategorized',
       description: 'Slow-simmered broth, braised chicken, bok choy & scallions.',
       price: 16.0,
       stock: 42,
@@ -125,7 +115,7 @@ export function createSeedCatalog(ownerId: string): CatalogItem[] {
       sku: 'SKU-104',
       barcode: '890100104',
       name: 'Garden Salad',
-      category: 'Salad',
+      category: 'Uncategorized',
       description: 'Crisp baby greens, cherry tomatoes, cucumber ribbons & citrus herb.',
       price: 14.5,
       stock: 25,
@@ -142,7 +132,7 @@ export function createSeedCatalog(ownerId: string): CatalogItem[] {
       sku: 'SKU-105',
       barcode: '890100105',
       name: 'Makai Shorba',
-      category: 'Soup',
+      category: 'Uncategorized',
       description: 'Velvety roasted sweet corn soup with crispy shallots & microgreens.',
       price: 13.75,
       stock: 19,
@@ -159,7 +149,7 @@ export function createSeedCatalog(ownerId: string): CatalogItem[] {
       sku: 'SKU-106',
       barcode: '890100106',
       name: 'Egg Corn Bowl',
-      category: 'Bowls',
+      category: 'Uncategorized',
       description: 'Toasted quinoa, sweet corn, soft egg, pickled radish & tahini.',
       price: 17.25,
       stock: 31,
