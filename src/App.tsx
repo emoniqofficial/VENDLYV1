@@ -473,11 +473,9 @@ function VendlyTerminal() {
 
   // Ticket Actions
   const handleAddItem = (item: CatalogItem) => {
-    if (item.stock <= 0) return;
     setTicketItems((prev) => {
       const existing = prev.find((l) => l.itemId === item.id);
       if (existing) {
-        if (existing.qty >= item.stock) return prev;
         return prev.map((l) => (l.itemId === item.id ? { ...l, qty: l.qty + 1 } : l));
       }
       return [
@@ -502,9 +500,7 @@ function VendlyTerminal() {
       prev
         .map((line) => {
           if (line.itemId !== itemId) return line;
-          const cat = catalog.find((c) => c.id === itemId);
-          const maxQty = cat ? cat.stock : 999;
-          const nextQty = Math.min(maxQty, line.qty + delta);
+          const nextQty = line.qty + delta;
           return { ...line, qty: nextQty };
         })
         .filter((line) => line.qty > 0),
@@ -584,10 +580,6 @@ function VendlyTerminal() {
               }
             : s,
         ),
-        catalog: prev.catalog.map((cat) => {
-          const line = ticketItems.find((l) => l.itemId === cat.id);
-          return line ? { ...cat, stock: Math.max(0, cat.stock - line.qty) } : cat;
-        }),
       }));
     } else if (firebaseUser) {
       await completeOrderInFirestore(firebaseUser.uid, newOrder, activeShift, catalog);

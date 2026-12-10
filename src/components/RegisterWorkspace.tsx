@@ -133,7 +133,13 @@ export function RegisterWorkspace({
   });
 
   const resolveImageSrc = (imageKey: string) => {
-    if (imageKey.startsWith('/') || imageKey.startsWith('http')) return imageKey;
+    if (
+      imageKey.startsWith('data:image/') ||
+      imageKey.startsWith('/') ||
+      imageKey.startsWith('http')
+    ) {
+      return imageKey;
+    }
     return PRODUCT_IMAGES[imageKey] || PRODUCT_IMAGES.pizza;
   };
 
@@ -580,77 +586,69 @@ export function RegisterWorkspace({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filteredItems.map((item) => {
-                const outOfStock = item.stock <= 0;
-                return (
-                  <article
-                    key={item.id}
-                    className="bg-white rounded-2xl border border-[#EEF2F0] p-4 flex flex-col justify-between hover:shadow-sm transition-shadow"
-                  >
-                    <div>
-                      <div className="relative rounded-xl bg-[#FBFDFC] overflow-hidden mb-3 aspect-[4/3] flex items-center justify-center">
-                        <img
-                          src={resolveImageSrc(item.imageKey)}
-                          alt={item.name}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => onToggleFavorite(item)}
-                          aria-label={
-                            item.favorite
-                              ? `Remove ${item.name} from favorites`
-                              : `Add ${item.name} to favorites`
-                          }
-                          className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-white/90 border border-[#E5EAE8] flex items-center justify-center text-[#6B7280] hover:text-rose-500 transition-colors cursor-pointer"
-                        >
-                          <Heart
-                            className={`w-4 h-4 ${
-                              item.favorite ? 'fill-rose-500 text-rose-500' : ''
-                            }`}
-                          />
-                        </button>
-                      </div>
-
-                      <div className="flex items-baseline justify-between gap-2 mb-1">
-                        <h3 className="font-display text-sm font-bold text-[#111827] truncate">
-                          {item.name}
-                        </h3>
-                        <span className="text-sm font-bold text-[#138B67] tabular-nums shrink-0">
-                          {formatCurrency(item.price, sym)}
-                        </span>
-                      </div>
-
-                      <p className="text-xs text-[#6B7280] line-clamp-2 min-h-[32px] mb-2">
-                        {item.description}
-                      </p>
-                    </div>
-
-                    <div className="pt-2 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs text-[#6B7280]">
-                        <span className="inline-flex items-center gap-1 font-semibold text-[#111827] tabular-nums">
-                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                          {item.rating.toFixed(1)}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono text-[11px] tabular-nums">
-                          {outOfStock ? 'Out' : `${item.stock} left`}
-                        </span>
-                      </div>
-
+              {filteredItems.map((item) => (
+                <article
+                  key={item.id}
+                  className="bg-white rounded-2xl border border-[#EEF2F0] p-4 flex flex-col justify-between hover:shadow-sm transition-shadow"
+                >
+                  <div>
+                    <div className="relative rounded-xl bg-[#FBFDFC] overflow-hidden mb-3 aspect-[4/3] flex items-center justify-center">
+                      <img
+                        src={resolveImageSrc(item.imageKey)}
+                        alt={item.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
                       <button
                         type="button"
-                        onClick={() => onAddItem(item)}
-                        disabled={outOfStock}
-                        className="px-3.5 py-1.5 rounded-lg bg-[#138B67] hover:bg-[#0F7355] disabled:bg-gray-300 text-white text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer"
+                        onClick={() => onToggleFavorite(item)}
+                        aria-label={
+                          item.favorite
+                            ? `Remove ${item.name} from favorites`
+                            : `Add ${item.name} to favorites`
+                        }
+                        className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-white/90 border border-[#E5EAE8] flex items-center justify-center text-[#6B7280] hover:text-rose-500 transition-colors cursor-pointer"
                       >
-                        {outOfStock ? 'Sold Out' : 'Add to cart'}
+                        <Heart
+                          className={`w-4 h-4 ${
+                            item.favorite ? 'fill-rose-500 text-rose-500' : ''
+                          }`}
+                        />
                       </button>
                     </div>
-                  </article>
-                );
-              })}
+
+                    <div className="flex items-baseline justify-between gap-2 mb-1">
+                      <h3 className="font-display text-sm font-bold text-[#111827] truncate">
+                        {item.name}
+                      </h3>
+                      <span className="text-sm font-bold text-[#138B67] tabular-nums shrink-0">
+                        {formatCurrency(item.price, sym)}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-[#6B7280] line-clamp-2 min-h-[32px] mb-2">
+                      {item.description}
+                    </p>
+                  </div>
+
+                  <div className="pt-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs text-[#6B7280]">
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#111827] tabular-nums">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                        {item.rating.toFixed(1)}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onAddItem(item)}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#138B67] hover:bg-[#0F7355] text-white text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer"
+                    >
+                      Add to cart
+                    </button>
+                  </div>
+                </article>
+              ))}
             </div>
           )}
         </div>

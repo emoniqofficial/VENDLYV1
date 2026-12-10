@@ -63,7 +63,7 @@
         "price": { "type": "number" },
         "stock": { "type": "number" },
         "rating": { "type": "number" },
-        "imageKey": { "type": "string", "maxLength": 120 },
+        "imageKey": { "type": "string", "maxLength": 100000 },
         "favorite": { "type": "boolean" },
         "active": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },

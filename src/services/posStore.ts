@@ -478,17 +478,6 @@ export async function completeOrderInFirestore(
       updatedAt: serverTimestamp(),
     });
 
-    for (const line of order.items) {
-      const cat = catalogItems.find((c) => c.id === line.itemId);
-      if (cat) {
-        const nextStock = Math.max(0, cat.stock - line.qty);
-        batch.update(doc(db, 'stores', ownerId, 'catalog', cat.id), {
-          stock: nextStock,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, orderPath);
@@ -582,9 +571,9 @@ export async function saveCatalogItemInFirestore(
       category: clampString(item.category, 40),
       description: clampString(item.description, 200),
       price: roundCents(clampNum(item.price, 0, 100000)),
-      stock: Math.floor(clampNum(item.stock, 0, 1000000)),
+      stock: Math.floor(clampNum(item.stock ?? 999, 0, 1000000)),
       rating: clampNum(item.rating, 0, 5),
-      imageKey: clampString(item.imageKey, 120),
+      imageKey: clampString(item.imageKey, 100000),
       favorite: Boolean(item.favorite),
       active: Boolean(item.active),
       updatedAt: serverTimestamp(),

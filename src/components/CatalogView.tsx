@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Lock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ImagePlus, Lock, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
 import type { CatalogItem, StaffMember, StoreProfile } from '../types/pos';
+import { compressProductPhoto } from '../utils/imageUpload';
 import { formatCurrency } from '../utils/posMath';
 import { CATEGORIES, PRODUCT_IMAGES } from '../utils/seedData';
 
@@ -15,7 +16,17 @@ interface CatalogViewProps {
   onDeleteItem: (itemId: string) => Promise<void>;
 }
 
-const IMAGE_PRESETS = Object.keys(PRODUCT_IMAGES);
+function resolveCatalogThumb(imageKey: string): string | null {
+  if (!imageKey) return null;
+  if (
+    imageKey.startsWith('data:image/') ||
+    imageKey.startsWith('/') ||
+    imageKey.startsWith('http')
+  ) {
+    return imageKey;
+  }
+  return PRODUCT_IMAGES[imageKey] || null;
+}
 
 export function CatalogView({
   store,
@@ -34,6 +45,8 @@ export function CatalogView({
   const [editingItem, setEditingItem] = useState<CatalogItem | null>(null);
   const [isNewItem, setIsNewItem] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,6 +60,7 @@ export function CatalogView({
 
   const startCreate = () => {
     const nextIdx = catalog.length + 101;
+    setFormError(null);
     setEditingItem({
       id: `cat_${Date.now()}`,
       ownerId: store.ownerId,
@@ -56,26 +70,61 @@ export function CatalogView({
       category: 'Pizza',
       description: '',
       price: 12.0,
-      stock: 25,
+      stock: 999,
       rating: 5.0,
-      imageKey: 'pizza',
+      imageKey: '',
       favorite: false,
       active: true,
     });
     setIsNewItem(true);
   };
 
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !editingItem) return;
+
+    setFormError(null);
+    setUploadingPhoto(true);
+    try {
+      const compressedDataUrl = await compressProductPhoto(file);
+      setEditingItem((prev) => (prev ? { ...prev, imageKey: compressedDataUrl } : prev));
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Unable to process selected photo.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingItem || !editingItem.name.trim()) return;
+    setFormError(null);
     setSaving(true);
     try {
-      await onSaveItem(editingItem, isNewItem);
+      await onSaveItem(
+        {
+          ...editingItem,
+          stock: editingItem.stock > 0 ? editingItem.stock : 999,
+        },
+        isNewItem,
+      );
       setEditingItem(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to save catalog item.';
+      if (msg.includes('Missing or insufficient permissions') && editingItem.imageKey.startsWith('data:image/')) {
+        setFormError(
+          'Firestore rejected the uploaded photo size under current rules. Please update and publish firestore.rules in Firebase Console, then try again.',
+        );
+      } else {
+        setFormError(msg);
+      }
     } finally {
       setSaving(false);
     }
   };
+
+  const previewUrl = editingItem ? resolveCatalogThumb(editingItem.imageKey) : null;
 
   return (
     <div className="flex-1 bg-[#F8FAF9] overflow-y-auto p-6 pb-24 md:pb-8">
@@ -86,7 +135,7 @@ export function CatalogView({
               Product Catalog &amp; Quick Menu
             </h1>
             <p className="text-xs text-[#6B7280]">
-              Manage menu items, prices, barcodes, and stock levels (Manager Role Restricted).
+              Manage menu items, prices, barcodes, and product photos (Manager Role Restricted).
             </p>
           </div>
           {canEdit && (
@@ -143,12 +192,21 @@ export function CatalogView({
         {/* Item Editor Drawer/Card */}
         {editingItem && canEdit && (
           <form
-            onSubmit={handleSave}
+            onSubmit={(e) => void handleSave(e)}
             className="bg-white rounded-2xl border border-[#138B67]/40 p-6 space-y-4"
           >
             <h2 className="font-display text-base font-bold text-[#111827]">
               {isNewItem ? 'Create New Catalog Item' : `Edit ${editingItem.name}`}
             </h2>
+
+            {formError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+              >
+                {formError}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
@@ -236,26 +294,54 @@ export function CatalogView({
               </div>
 
               <div>
-                <label htmlFor="cat-item-stock" className="block text-xs font-medium text-[#374151] mb-1">
-                  Stock Count
+                <label htmlFor="cat-item-photo" className="block text-xs font-medium text-[#374151] mb-1">
+                  Upload Photo
                 </label>
-                <input
-                  id="cat-item-stock"
-                  type="number"
-                  min="0"
-                  required
-                  value={editingItem.stock}
-                  onChange={(e) =>
-                    setEditingItem({
-                      ...editingItem,
-                      stock: Math.max(0, Number.parseInt(e.target.value, 10) || 0),
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-[#DDE5E2] text-sm font-mono tabular-nums"
-                />
+                <div className="flex items-center gap-2.5">
+                  <div className="w-14 h-10 rounded-xl border border-[#DDE5E2] bg-[#F8FAF9] overflow-hidden flex items-center justify-center shrink-0">
+                    {previewUrl ? (
+                      <img
+                        src={previewUrl}
+                        alt={editingItem.name || 'Product photo preview'}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ImagePlus className="w-4 h-4 text-[#9CA3AF]" />
+                    )}
+                  </div>
+
+                  <label
+                    htmlFor="cat-item-photo"
+                    className="flex-1 px-3 py-2 rounded-xl border border-[#DDE5E2] bg-white hover:bg-[#F8FAF9] text-xs font-semibold text-[#374151] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[#138B67]" />
+                    <span>
+                      {uploadingPhoto ? 'Processing...' : previewUrl ? 'Change Photo' : 'Upload Photo'}
+                    </span>
+                  </label>
+                  <input
+                    id="cat-item-photo"
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => void handlePhotoChange(e)}
+                    className="sr-only"
+                  />
+
+                  {editingItem.imageKey && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingItem({ ...editingItem, imageKey: '' })}
+                      aria-label="Remove product photo"
+                      title="Remove photo"
+                      className="p-2 rounded-xl border border-[#DDE5E2] text-[#6B7280] hover:text-red-600 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 lg:col-span-3">
                 <label htmlFor="cat-item-desc" className="block text-xs font-medium text-[#374151] mb-1">
                   Description
                 </label>
@@ -267,24 +353,6 @@ export function CatalogView({
                   onChange={(e) => setEditingItem({ ...editingItem, description: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-[#DDE5E2] text-sm"
                 />
-              </div>
-
-              <div>
-                <label htmlFor="cat-item-preset" className="block text-xs font-medium text-[#374151] mb-1">
-                  Photo Preset
-                </label>
-                <select
-                  id="cat-item-preset"
-                  value={editingItem.imageKey}
-                  onChange={(e) => setEditingItem({ ...editingItem, imageKey: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-[#DDE5E2] text-sm bg-white"
-                >
-                  {IMAGE_PRESETS.map((k) => (
-                    <option key={k} value={k}>
-                      {k.replace('_', ' ')}
-                    </option>
-                  ))}
-                </select>
               </div>
             </div>
 
@@ -302,15 +370,18 @@ export function CatalogView({
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setEditingItem(null)}
+                  onClick={() => {
+                    setEditingItem(null);
+                    setFormError(null);
+                  }}
                   className="px-4 py-2 rounded-xl border border-[#DDE5E2] text-xs font-semibold text-[#374151] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 rounded-xl bg-[#138B67] text-white text-xs font-semibold cursor-pointer"
+                  disabled={saving || uploadingPhoto}
+                  className="px-5 py-2 rounded-xl bg-[#138B67] hover:bg-[#0F7355] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                 >
                   {saving ? 'Saving...' : 'Save Item'}
                 </button>
@@ -329,55 +400,68 @@ export function CatalogView({
                   <th className="py-3 px-4 font-semibold">SKU / Barcode</th>
                   <th className="py-3 px-4 font-semibold">Category</th>
                   <th className="py-3 px-4 font-semibold text-right">Price</th>
-                  <th className="py-3 px-4 font-semibold text-right">Stock</th>
                   <th className="py-3 px-4 font-semibold">Status</th>
                   {canEdit && <th className="py-3 px-4 font-semibold text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EEF2F0]">
-                {catalog.map((item) => (
-                  <tr key={item.id} className="hover:bg-[#F8FAF9]">
-                    <td className="py-3 px-4 font-semibold text-[#111827]">{item.name}</td>
-                    <td className="py-3 px-4 font-mono text-[#6B7280]">
-                      {item.sku} · {item.barcode}
-                    </td>
-                    <td className="py-3 px-4 text-[#374151]">{item.category}</td>
-                    <td className="py-3 px-4 text-right font-mono font-semibold text-[#138B67] tabular-nums">
-                      {formatCurrency(item.price, sym)}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums">{item.stock}</td>
-                    <td className="py-3 px-4">
-                      <span className={item.active ? 'text-[#138B67] font-semibold' : 'text-[#6B7280]'}>
-                        {item.active ? 'Active' : 'Hidden'}
-                      </span>
-                    </td>
-                    {canEdit && (
-                      <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingItem(item);
-                              setIsNewItem(false);
-                            }}
-                            aria-label={`Edit ${item.name}`}
-                            className="p-1.5 rounded-lg border border-[#E5EAE8] text-[#374151] hover:text-[#138B67] cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void onDeleteItem(item.id)}
-                            aria-label={`Delete ${item.name}`}
-                            className="p-1.5 rounded-lg border border-[#E5EAE8] text-[#6B7280] hover:text-red-600 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                {catalog.map((item) => {
+                  const thumb = resolveCatalogThumb(item.imageKey);
+                  return (
+                    <tr key={item.id} className="hover:bg-[#F8FAF9]">
+                      <td className="py-3 px-4 font-semibold text-[#111827]">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-9 h-7 rounded-lg bg-[#F3F6F5] overflow-hidden flex items-center justify-center shrink-0">
+                            {thumb ? (
+                              <img src={thumb} alt={item.name} className="w-full h-full object-cover" />
+                            ) : (
+                              <ImagePlus className="w-3.5 h-3.5 text-[#9CA3AF]" />
+                            )}
+                          </div>
+                          <span>{item.name}</span>
                         </div>
                       </td>
-                    )}
-                  </tr>
-                ))}
+                      <td className="py-3 px-4 font-mono text-[#6B7280]">
+                        {item.sku} · {item.barcode}
+                      </td>
+                      <td className="py-3 px-4 text-[#374151]">{item.category}</td>
+                      <td className="py-3 px-4 text-right font-mono font-semibold text-[#138B67] tabular-nums">
+                        {formatCurrency(item.price, sym)}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className={item.active ? 'text-[#138B67] font-semibold' : 'text-[#6B7280]'}>
+                          {item.active ? 'Active' : 'Hidden'}
+                        </span>
+                      </td>
+                      {canEdit && (
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFormError(null);
+                                setEditingItem(item);
+                                setIsNewItem(false);
+                              }}
+                              aria-label={`Edit ${item.name}`}
+                              className="p-1.5 rounded-lg border border-[#E5EAE8] text-[#374151] hover:text-[#138B67] cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void onDeleteItem(item.id)}
+                              aria-label={`Delete ${item.name}`}
+                              className="p-1.5 rounded-lg border border-[#E5EAE8] text-[#6B7280] hover:text-red-600 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
