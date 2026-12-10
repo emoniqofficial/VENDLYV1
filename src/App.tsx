@@ -604,6 +604,40 @@ function VendlyTerminal() {
     });
   };
 
+  const handleAddCustomItem = (name: string, price: number) => {
+    const cleanName = name.trim().slice(0, 80);
+    const cleanPrice = roundCents(Math.max(0, price));
+    if (!cleanName) return;
+    setTicketItems((prev) => {
+      const existing = prev.find(
+        (l) =>
+          l.sku === 'CUSTOM' &&
+          l.category === 'Others' &&
+          l.name.toLowerCase() === cleanName.toLowerCase() &&
+          l.unitPrice === cleanPrice,
+      );
+      if (existing) {
+        return prev.map((l) =>
+          l.itemId === existing.itemId ? { ...l, qty: l.qty + 1 } : l,
+        );
+      }
+      return [
+        ...prev,
+        {
+          itemId: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          sku: 'CUSTOM',
+          name: cleanName,
+          category: 'Others',
+          imageKey: '',
+          unitPrice: cleanPrice,
+          qty: 1,
+          variantLabel: 'Others',
+          note: '',
+        },
+      ];
+    });
+  };
+
   const handleUpdateQty = (itemId: string, delta: number) => {
     setTicketItems((prev) =>
       prev
@@ -1037,6 +1071,7 @@ function VendlyTerminal() {
               selectedPaymentMethod={selectedPaymentMethod}
               isSplitMode={isSplitMode}
               onAddItem={handleAddItem}
+              onAddCustomItem={handleAddCustomItem}
               onUpdateQty={handleUpdateQty}
               onRemoveLine={handleRemoveLine}
               onClearTicket={handleClearTicket}

@@ -45,6 +45,7 @@ interface RegisterWorkspaceProps {
   selectedPaymentMethod: PaymentMethod;
   isSplitMode: boolean;
   onAddItem: (item: CatalogItem) => void;
+  onAddCustomItem: (name: string, price: number) => void;
   onUpdateQty: (itemId: string, delta: number) => void;
   onRemoveLine: (itemId: string) => void;
   onClearTicket: () => void;
@@ -71,6 +72,7 @@ export function RegisterWorkspace({
   selectedPaymentMethod,
   isSplitMode,
   onAddItem,
+  onAddCustomItem,
   onUpdateQty,
   onRemoveLine,
   onClearTicket,
@@ -88,6 +90,9 @@ export function RegisterWorkspace({
   const [showDiscountEditor, setShowDiscountEditor] = useState(false);
   const [showNoteEditor, setShowNoteEditor] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [otherItemName, setOtherItemName] = useState('');
+  const [otherItemPrice, setOtherItemPrice] = useState('');
+  const [otherFormError, setOtherFormError] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const sym = store.currencySymbol || '$';
@@ -95,10 +100,11 @@ export function RegisterWorkspace({
   const categories = useMemo(() => {
     const ordered: string[] = ['All'];
     for (const cat of storeCategories) {
-      if (cat && !ordered.includes(cat)) {
+      if (cat && cat.toLowerCase() !== 'others' && !ordered.includes(cat)) {
         ordered.push(cat);
       }
     }
+    ordered.push('Others');
     return ordered;
   }, [storeCategories]);
 
@@ -117,6 +123,26 @@ export function RegisterWorkspace({
     () => calculateTicketTotals(ticketItems, discountType, discountValue, store.taxRate),
     [ticketItems, discountType, discountValue, store.taxRate],
   );
+
+  const handleAddOtherItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = otherItemName.trim();
+    if (!cleanName) {
+      setOtherFormError('Enter an item name.');
+      return;
+    }
+    const parsedPrice = Number.parseFloat(otherItemPrice);
+    if (otherItemPrice.trim() === '' || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      setOtherFormError('Enter a valid price (0 or higher).');
+      return;
+    }
+    setOtherFormError(null);
+    onAddCustomItem(cleanName, parsedPrice);
+    setBarcodeFeedback(`Added ${cleanName} (${formatCurrency(parsedPrice, sym)})`);
+    setOtherItemName('');
+    setOtherItemPrice('');
+    setTimeout(() => setBarcodeFeedback(null), 2200);
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -583,25 +609,107 @@ export function RegisterWorkspace({
           </div>
         </div>
 
-        {/* 3-Column Product Card Grid matching reference */}
-        <div className="px-6 flex-1">
+        {/* 3-Column Product Card Grid & Others Unlisted Item Form */}
+        <div className="px-6 flex-1 space-y-4">
+          {selectedCategory === 'Others' && (
+            <form
+              onSubmit={handleAddOtherItem}
+              aria-label="Add unlisted item"
+              className="bg-white rounded-2xl border border-[#EEF2F0] p-5 space-y-4"
+            >
+              <div>
+                <h3 className="font-display text-sm font-bold text-[#111827]">
+                  Unlisted Item (Others)
+                </h3>
+                <p className="text-xs text-[#6B7280] mt-0.5">
+                  Add a custom or off-menu item directly to the current order.
+                </p>
+              </div>
+
+              {otherFormError && (
+                <p role="alert" className="text-xs text-red-600">
+                  {otherFormError}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div className="sm:col-span-6">
+                  <label
+                    htmlFor="others-item-name"
+                    className="block text-xs font-medium text-[#374151] mb-1"
+                  >
+                    Item Name
+                  </label>
+                  <input
+                    id="others-item-name"
+                    type="text"
+                    required
+                    maxLength={80}
+                    value={otherItemName}
+                    onChange={(e) => {
+                      setOtherItemName(e.target.value);
+                      if (otherFormError) setOtherFormError(null);
+                    }}
+                    placeholder="e.g. Extra Cheese, Special Request"
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDE5E2] bg-white text-sm text-[#111827] focus:outline-none focus:border-[#138B67]"
+                  />
+                </div>
+
+                <div className="sm:col-span-3">
+                  <label
+                    htmlFor="others-item-price"
+                    className="block text-xs font-medium text-[#374151] mb-1"
+                  >
+                    Price ({sym})
+                  </label>
+                  <input
+                    id="others-item-price"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
+                    value={otherItemPrice}
+                    onChange={(e) => {
+                      setOtherItemPrice(e.target.value);
+                      if (otherFormError) setOtherFormError(null);
+                    }}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDE5E2] bg-white text-sm font-mono tabular-nums text-[#111827] focus:outline-none focus:border-[#138B67]"
+                  />
+                </div>
+
+                <div className="sm:col-span-3">
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#138B67] hover:bg-[#0F7355] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add to cart</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+
           {filteredItems.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-[#EEF2F0] p-10 text-center">
-              <p className="text-sm font-semibold text-[#111827]">No matching items found</p>
-              <p className="text-xs text-[#6B7280] mt-1 mb-4">
-                Try clearing your search or switching back to All categories.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedCategory('All');
-                  setSearchQuery('');
-                }}
-                className="px-4 py-2 rounded-xl bg-[#138B67] text-white text-xs font-semibold cursor-pointer"
-              >
-                Show All Items
-              </button>
-            </div>
+            selectedCategory !== 'Others' && (
+              <div className="bg-white rounded-2xl border border-[#EEF2F0] p-10 text-center">
+                <p className="text-sm font-semibold text-[#111827]">No matching items found</p>
+                <p className="text-xs text-[#6B7280] mt-1 mb-4">
+                  Try clearing your search or switching back to All categories.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory('All');
+                    setSearchQuery('');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#138B67] text-white text-xs font-semibold cursor-pointer"
+                >
+                  Show All Items
+                </button>
+              </div>
+            )
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
               {filteredItems.map((item) => {
