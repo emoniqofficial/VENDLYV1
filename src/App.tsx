@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  EmailAuthProvider,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateEmail,
+  updatePassword,
   updateProfile,
+  verifyBeforeUpdateEmail,
   type User,
 } from 'firebase/auth';
 import { auth, googleProvider } from './firebase';
@@ -105,6 +111,7 @@ function VendlyTerminal() {
 
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
@@ -150,6 +157,7 @@ function VendlyTerminal() {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
+      setAccountEmail(user?.email ?? null);
       setAuthReady(true);
       if (user) {
         setIsDemoMode(false);
@@ -502,9 +510,129 @@ function VendlyTerminal() {
     if (firebaseUser) {
       await signOut(auth);
     }
+    setAccountEmail(null);
     setIsDemoMode(false);
     setActiveStaffId('');
     setTerminalLocked(true);
+  };
+
+  const reauthenticateCurrentUser = async (currentPassword?: string) => {
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error('Sign in with a store account to update email or password.');
+    }
+    const usesPassword = user.providerData.some((p) => p.providerId === 'password');
+    if (usesPassword) {
+      if (!currentPassword) {
+        throw new Error('Enter your current password to continue.');
+      }
+      if (!user.email) {
+        throw new Error('Current account does not have an email address on file.');
+      }
+      const cred = EmailAuthProvider.credential(user.email, currentPassword);
+      await reauthenticateWithCredential(user, cred);
+    } else if (user.providerData.some((p) => p.providerId === 'google.com')) {
+      await reauthenticateWithPopup(user, googleProvider);
+    }
+    return user;
+  };
+
+  const handleChangeAccountEmail = async (
+    newEmail: string,
+    currentPassword: string,
+  ): Promise<{ message: string; pendingVerification: boolean }> => {
+    const cleanEmail = newEmail.trim();
+    if (!cleanEmail) {
+      throw new Error('Please enter a valid new email address.');
+    }
+    try {
+      const user = await reauthenticateCurrentUser(currentPassword);
+      if (user.email && user.email.toLowerCase() === cleanEmail.toLowerCase()) {
+        throw new Error('New email address must be different from your current email.');
+      }
+      try {
+        await updateEmail(user, cleanEmail);
+        await user.reload().catch(() => {});
+        setAccountEmail(auth.currentUser?.email ?? cleanEmail);
+        return {
+          message: `Account email updated to ${cleanEmail}.`,
+          pendingVerification: false,
+        };
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code || '')
+            : '';
+        if (code === 'auth/operation-not-allowed') {
+          await verifyBeforeUpdateEmail(user, cleanEmail);
+          return {
+            message: `Verification link sent to ${cleanEmail}. Open the link in your inbox to complete the email change.`,
+            pendingVerification: true,
+          };
+        }
+        throw err;
+      }
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        throw new Error('Current password is incorrect.');
+      }
+      if (code === 'auth/invalid-email' || code === 'auth/invalid-new-email') {
+        throw new Error('Please enter a valid email address.');
+      }
+      if (code === 'auth/email-already-in-use') {
+        throw new Error('That email address is already registered to another account.');
+      }
+      if (code === 'auth/requires-recent-login') {
+        throw new Error('Please re-enter your current password or sign in again to change email.');
+      }
+      throw new Error(formatAuthError(err));
+    }
+  };
+
+  const handleChangeAccountPassword = async (
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<string> => {
+    if (newPassword.length < 6) {
+      throw new Error('New password must be at least 6 characters.');
+    }
+    try {
+      const user = await reauthenticateCurrentUser(currentPassword);
+      await updatePassword(user, newPassword);
+      return 'Account password updated successfully.';
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        throw new Error('Current password is incorrect.');
+      }
+      if (code === 'auth/weak-password') {
+        throw new Error('New password must be at least 6 characters.');
+      }
+      if (code === 'auth/requires-recent-login') {
+        throw new Error('Please re-enter your current password or sign in again to change password.');
+      }
+      throw new Error(formatAuthError(err));
+    }
+  };
+
+  const handleSendAccountPasswordReset = async (): Promise<string> => {
+    const email = auth.currentUser?.email;
+    if (!email) {
+      throw new Error('No signed-in email address found.');
+    }
+    try {
+      await sendPasswordResetEmail(auth, email);
+      return `Password reset email sent to ${email}.`;
+    } catch (err) {
+      throw new Error(formatAuthError(err));
+    }
   };
 
   // Shift & Cashier PIN Actions
@@ -1134,10 +1262,16 @@ function VendlyTerminal() {
               activeStaff={resolvedStaff}
               managerUnlocked={managerUnlocked}
               isDemoMode={isDemoMode}
-              userEmail={firebaseUser?.email || null}
+              userEmail={accountEmail}
+              hasPasswordProvider={
+                firebaseUser?.providerData.some((p) => p.providerId === 'password') ?? false
+              }
               onUnlockWithPin={handleUnlockWithPin}
               onSaveStoreSettings={handleSaveStoreSettings}
               onSaveStaffMember={handleSaveStaffMember}
+              onChangeAccountEmail={handleChangeAccountEmail}
+              onChangeAccountPassword={handleChangeAccountPassword}
+              onSendAccountPasswordReset={handleSendAccountPasswordReset}
               onGoogleSignIn={handleGoogleSignIn}
               onSignOut={() => void handleSignOut()}
             />

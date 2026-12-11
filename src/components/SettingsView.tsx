@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Lock, Plus, UserCheck } from 'lucide-react';
+import { Check, KeyRound, Lock, Mail, Plus, ShieldCheck, UserCheck } from 'lucide-react';
 import type { StaffMember, StaffRole, StoreProfile } from '../types/pos';
 
 interface SettingsViewProps {
@@ -9,9 +9,16 @@ interface SettingsViewProps {
   managerUnlocked: boolean;
   isDemoMode: boolean;
   userEmail: string | null;
+  hasPasswordProvider: boolean;
   onUnlockWithPin: (pin: string) => boolean;
   onSaveStoreSettings: (updates: Partial<StoreProfile>) => Promise<void>;
   onSaveStaffMember: (member: StaffMember, isNew: boolean) => Promise<void>;
+  onChangeAccountEmail: (
+    newEmail: string,
+    currentPassword: string,
+  ) => Promise<{ message: string; pendingVerification: boolean }>;
+  onChangeAccountPassword: (currentPassword: string, newPassword: string) => Promise<string>;
+  onSendAccountPasswordReset: () => Promise<string>;
   onGoogleSignIn: () => Promise<void>;
   onSignOut: () => void;
 }
@@ -23,9 +30,13 @@ export function SettingsView({
   managerUnlocked,
   isDemoMode,
   userEmail,
+  hasPasswordProvider,
   onUnlockWithPin,
   onSaveStoreSettings,
   onSaveStaffMember,
+  onChangeAccountEmail,
+  onChangeAccountPassword,
+  onSendAccountPasswordReset,
   onGoogleSignIn,
   onSignOut,
 }: SettingsViewProps) {
@@ -49,6 +60,21 @@ export function SettingsView({
   const [newStaffBadge, setNewStaffBadge] = useState('');
   const [newStaffPin, setNewStaffPin] = useState('');
   const [newStaffRole, setNewStaffRole] = useState<StaffRole>('cashier');
+
+  // Account Email state
+  const [newAccountEmail, setNewAccountEmail] = useState('');
+  const [emailCurrentPassword, setEmailCurrentPassword] = useState('');
+  const [emailSaving, setEmailSaving] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailSuccess, setEmailSuccess] = useState<string | null>(null);
+
+  // Account Password state
+  const [pwCurrentPassword, setPwCurrentPassword] = useState('');
+  const [newAccountPassword, setNewAccountPassword] = useState('');
+  const [confirmAccountPassword, setConfirmAccountPassword] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSuccess, setPwSuccess] = useState<string | null>(null);
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,6 +125,105 @@ export function SettingsView({
     setNewStaffName('');
     setNewStaffBadge('');
     setNewStaffPin('');
+  };
+
+  const handleUpdateEmailSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEdit) return;
+    setEmailError(null);
+    setEmailSuccess(null);
+
+    if (isDemoMode) {
+      setEmailError('Sign in with a store account to change your account email.');
+      return;
+    }
+
+    const cleanEmail = newAccountEmail.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setEmailError('Please enter a valid new email address.');
+      return;
+    }
+    if (userEmail && cleanEmail.toLowerCase() === userEmail.toLowerCase()) {
+      setEmailError('New email address must be different from your current email.');
+      return;
+    }
+    if (hasPasswordProvider && !emailCurrentPassword) {
+      setEmailError('Enter your current password to verify this change.');
+      return;
+    }
+
+    setEmailSaving(true);
+    try {
+      const result = await onChangeAccountEmail(cleanEmail, emailCurrentPassword);
+      setEmailSuccess(result.message);
+      setNewAccountEmail('');
+      setEmailCurrentPassword('');
+    } catch (err) {
+      setEmailError(err instanceof Error ? err.message : 'Unable to update email.');
+    } finally {
+      setEmailSaving(false);
+    }
+  };
+
+  const handleUpdatePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEdit) return;
+    setPwError(null);
+    setPwSuccess(null);
+
+    if (isDemoMode) {
+      setPwError('Sign in with a store account to change your password.');
+      return;
+    }
+
+    if (hasPasswordProvider && !pwCurrentPassword) {
+      setPwError('Enter your current password to verify this change.');
+      return;
+    }
+    if (newAccountPassword.length < 6) {
+      setPwError('New password must be at least 6 characters.');
+      return;
+    }
+    if (newAccountPassword !== confirmAccountPassword) {
+      setPwError('New password and confirmation do not match.');
+      return;
+    }
+    if (hasPasswordProvider && pwCurrentPassword === newAccountPassword) {
+      setPwError('New password must be different from your current password.');
+      return;
+    }
+
+    setPwSaving(true);
+    try {
+      const message = await onChangeAccountPassword(pwCurrentPassword, newAccountPassword);
+      setPwSuccess(message);
+      setPwCurrentPassword('');
+      setNewAccountPassword('');
+      setConfirmAccountPassword('');
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : 'Unable to update password.');
+    } finally {
+      setPwSaving(false);
+    }
+  };
+
+  const handleSendResetEmail = async () => {
+    if (!canEdit) return;
+    setPwError(null);
+    setPwSuccess(null);
+    if (isDemoMode) {
+      setPwError('Sign in with a store account to send a password reset email.');
+      return;
+    }
+    setPwSaving(true);
+    try {
+      const msg = await onSendAccountPasswordReset();
+      setPwSuccess(msg);
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : 'Unable to send reset email.');
+    } finally {
+      setPwSaving(false);
+    }
   };
 
   return (
@@ -403,6 +528,228 @@ export function SettingsView({
             </form>
           )}
         </div>
+
+        {/* Account Email & Password */}
+        <section
+          aria-label="Account Email & Password"
+          className="bg-white rounded-2xl border border-[#EEF2F0] p-6 space-y-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#138B67]" />
+              <div>
+                <h2 className="font-display text-base font-bold text-[#111827]">
+                  Account Email &amp; Password
+                </h2>
+                <p className="text-xs text-[#6B7280]">
+                  {isDemoMode
+                    ? 'Demo mode active. Sign in with a store account to update login email or password.'
+                    : `Signed in as ${userEmail || 'store account'}. Re-verify your credentials before saving changes.`}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Change Email Form */}
+            <form
+              onSubmit={(e) => void handleUpdateEmailSubmit(e)}
+              aria-label="Change Account Email"
+              className="rounded-xl border border-[#EEF2F0] bg-[#F8FAF9] p-4 space-y-3"
+            >
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-[#138B67]" />
+                <h3 className="font-display text-sm font-bold text-[#111827]">
+                  Change Email Address
+                </h3>
+              </div>
+
+              {userEmail && !isDemoMode && (
+                <p className="text-xs text-[#6B7280]">
+                  Current email: <span className="font-medium text-[#111827]">{userEmail}</span>
+                </p>
+              )}
+
+              <div>
+                <label htmlFor="set-new-email" className="block text-xs font-medium text-[#374151] mb-1">
+                  New Email Address
+                </label>
+                <input
+                  id="set-new-email"
+                  type="email"
+                  autoComplete="email"
+                  disabled={!canEdit || emailSaving}
+                  value={newAccountEmail}
+                  onChange={(e) => {
+                    setNewAccountEmail(e.target.value);
+                    if (emailError) setEmailError(null);
+                  }}
+                  placeholder="owner@business.com"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDE5E2] bg-white text-sm disabled:bg-[#F3F6F5]"
+                />
+              </div>
+
+              {(hasPasswordProvider || isDemoMode) && (
+                <div>
+                  <label
+                    htmlFor="set-email-current-password"
+                    className="block text-xs font-medium text-[#374151] mb-1"
+                  >
+                    Current Password
+                  </label>
+                  <input
+                    id="set-email-current-password"
+                    type="password"
+                    autoComplete="current-password"
+                    disabled={!canEdit || emailSaving}
+                    value={emailCurrentPassword}
+                    onChange={(e) => {
+                      setEmailCurrentPassword(e.target.value);
+                      if (emailError) setEmailError(null);
+                    }}
+                    placeholder="Enter current password"
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDE5E2] bg-white text-sm disabled:bg-[#F3F6F5]"
+                  />
+                </div>
+              )}
+
+              {emailError && (
+                <p role="alert" className="text-xs text-red-600">
+                  {emailError}
+                </p>
+              )}
+              {emailSuccess && (
+                <p className="text-xs font-semibold text-[#138B67]">{emailSuccess}</p>
+              )}
+
+              {canEdit && (
+                <div className="pt-1 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={emailSaving}
+                    className="px-4 py-2 rounded-xl bg-[#138B67] hover:bg-[#0F7355] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {emailSaving ? 'Updating...' : 'Update Email'}
+                  </button>
+                </div>
+              )}
+            </form>
+
+            {/* Change Password Form */}
+            <form
+              onSubmit={(e) => void handleUpdatePasswordSubmit(e)}
+              aria-label="Change Account Password"
+              className="rounded-xl border border-[#EEF2F0] bg-[#F8FAF9] p-4 space-y-3"
+            >
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#138B67]" />
+                <h3 className="font-display text-sm font-bold text-[#111827]">
+                  Change Password
+                </h3>
+              </div>
+
+              {(hasPasswordProvider || isDemoMode) && (
+                <div>
+                  <label
+                    htmlFor="set-pw-current-password"
+                    className="block text-xs font-medium text-[#374151] mb-1"
+                  >
+                    Current Password
+                  </label>
+                  <input
+                    id="set-pw-current-password"
+                    type="password"
+                    autoComplete="current-password"
+                    disabled={!canEdit || pwSaving}
+                    value={pwCurrentPassword}
+                    onChange={(e) => {
+                      setPwCurrentPassword(e.target.value);
+                      if (pwError) setPwError(null);
+                    }}
+                    placeholder="Enter current password"
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDE5E2] bg-white text-sm disabled:bg-[#F3F6F5]"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="set-new-password" className="block text-xs font-medium text-[#374151] mb-1">
+                  New Password
+                </label>
+                <input
+                  id="set-new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={6}
+                  disabled={!canEdit || pwSaving}
+                  value={newAccountPassword}
+                  onChange={(e) => {
+                    setNewAccountPassword(e.target.value);
+                    if (pwError) setPwError(null);
+                  }}
+                  placeholder="At least 6 characters"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDE5E2] bg-white text-sm disabled:bg-[#F3F6F5]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="set-confirm-password"
+                  className="block text-xs font-medium text-[#374151] mb-1"
+                >
+                  Confirm New Password
+                </label>
+                <input
+                  id="set-confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={6}
+                  disabled={!canEdit || pwSaving}
+                  value={confirmAccountPassword}
+                  onChange={(e) => {
+                    setConfirmAccountPassword(e.target.value);
+                    if (pwError) setPwError(null);
+                  }}
+                  placeholder="Re-enter new password"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDE5E2] bg-white text-sm disabled:bg-[#F3F6F5]"
+                />
+              </div>
+
+              {pwError && (
+                <p role="alert" className="text-xs text-red-600">
+                  {pwError}
+                </p>
+              )}
+              {pwSuccess && (
+                <p className="text-xs font-semibold text-[#138B67]">{pwSuccess}</p>
+              )}
+
+              {canEdit && (
+                <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                  {!isDemoMode && userEmail ? (
+                    <button
+                      type="button"
+                      disabled={pwSaving}
+                      onClick={() => void handleSendResetEmail()}
+                      className="text-xs font-semibold text-[#138B67] hover:underline cursor-pointer"
+                    >
+                      Send Reset Email
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  <button
+                    type="submit"
+                    disabled={pwSaving}
+                    className="px-4 py-2 rounded-xl bg-[#182220] hover:bg-[#111827] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {pwSaving ? 'Updating...' : 'Update Password'}
+                  </button>
+                </div>
+              )}
+            </form>
+          </div>
+        </section>
       </div>
     </div>
   );
